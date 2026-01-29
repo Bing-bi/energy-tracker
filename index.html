@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Smart Utility Tracker</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --bg-body: #f8fafc;
+            --surface: #ffffff;
+            --text-main: #1e293b;
+            --text-sub: #64748b;
+            --c-elec: #4f46e5; --c-cold: #0ea5e9; --c-hot: #f97316;
+            --shadow-float: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { font-family: 'Plus Jakarta Sans', -apple-system, sans-serif; background: var(--bg-body); color: var(--text-main); margin: 0; padding-bottom: 90px; }
+        
+        /* 顶部导航 */
+        .header { background: var(--surface); padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 50; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
+        .brand { font-weight: 800; font-size: 18px; letter-spacing: -0.5px; display: flex; align-items: center; gap: 8px; }
+        .actions { display: flex; gap: 8px; }
+        .btn-icon { background: #f1f5f9; border: none; width: 36px; height: 36px; border-radius: 10px; color: var(--text-sub); font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: 0.2s; }
+        .btn-icon:hover { background: #e2e8f0; color: var(--text-main); }
+
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        
+        /* 切换栏 */
+        .segment-control { background: #e2e8f0; padding: 4px; border-radius: 14px; display: flex; margin-bottom: 24px; }
+        .segment-btn { flex: 1; border: none; background: transparent; padding: 10px; font-size: 13px; font-weight: 600; color: var(--text-sub); border-radius: 10px; cursor: pointer; transition: 0.2s; display: flex; align-items: center; justify-content: center; gap: 6px; }
+        .segment-btn.active { background: var(--surface); box-shadow: 0 2px 8px rgba(0,0,0,0.08); color: var(--text-main); }
+        .segment-btn.active[data-type="elec"] { color: var(--c-elec); }
+        .segment-btn.active[data-type="cold"] { color: var(--c-cold); }
+        .segment-btn.active[data-type="hot"] { color: var(--c-hot); }
+
+        /* 核心卡片 */
+        .main-card { background: var(--surface); border-radius: 24px; padding: 24px; box-shadow: 0 4px 20px -4px rgba(0, 0, 0, 0.05); margin-bottom: 24px; }
+        .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
+        .balance-info .label { font-size: 12px; color: var(--text-sub); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+        .balance-info .val { font-size: 36px; font-weight: 800; margin-top: 6px; letter-spacing: -1.5px; line-height: 1; }
+        .balance-info .sub-val { font-size: 13px; color: var(--text-sub); font-weight: 500; margin-top: 6px; display: flex; align-items: center; gap: 4px; }
+        
+        .chart-toggle { display: flex; background: #f1f5f9; border-radius: 10px; padding: 3px; height: fit-content; }
+        .toggle-item { padding: 6px 12px; font-size: 12px; font-weight: 600; color: var(--text-sub); border-radius: 8px; cursor: pointer; transition: 0.2s; }
+        .toggle-item.active { background: white; color: var(--text-main); box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+
+        .chart-container { height: 200px; width: 100%; }
+
+        /* --- 列表优化核心 CSS --- */
+        .list-title { font-size: 18px; font-weight: 800; margin-bottom: 16px; padding-left: 4px; display: flex; justify-content: space-between; align-items: center; }
+        .list-count { font-size: 12px; color: var(--text-sub); font-weight: 500; background: #f1f5f9; padding: 2px 8px; border-radius: 20px; }
+        
+        .history-list { display: flex; flex-direction: column; gap: 12px; }
+        
+        .list-item {
+            background: var(--surface);
+            padding: 18px 20px;
+            border-radius: 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.02);
+            border: 1px solid rgba(0,0,0,0.03);
+            transition: transform 0.1s;
+        }
+        .list-item:active { transform: scale(0.98); }
+
+        /* 左侧：日期与读数 */
+        .item-main { display: flex; flex-direction: column; gap: 8px; }
+        .item-date { font-weight: 700; font-size: 16px; color: var(--text-main); display: flex; align-items: center; gap: 8px; }
+        
+        .item-reading {
+            font-size: 12px; color: var(--text-sub); font-weight: 500;
+            background: #f8fafc; padding: 3px 8px; border-radius: 6px;
+            width: fit-content; font-family: monospace; letter-spacing: 0.5px;
+            border: 1px solid #e2e8f0;
+        }
+
+        /* 右侧：数据与金额 */
+        .item-data { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+        
+        /* 第一行：余额 + 充值标 */
+        .data-row-top { display: flex; align-items: center; gap: 8px; }
+        .data-amount { font-weight: 800; font-size: 17px; color: var(--text-main); letter-spacing: -0.5px; }
+        
+        .tag-topup {
+            background: #ecfdf5; color: #059669; font-size: 11px; font-weight: 700;
+            padding: 3px 8px; border-radius: 20px; display: flex; align-items: center; gap: 3px;
+            border: 1px solid rgba(16, 185, 129, 0.15);
+        }
+
+        /* 第二行：增量 + 估算 */
+        .data-row-bottom { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+        .cost-tag { font-size: 11px; color: #94a3b8; font-weight: 500; }
+
+        /* 删除按钮 */
+        .btn-del {
+            width: 28px; height: 28px; border-radius: 50%; border: none; background: transparent;
+            color: #cbd5e1; display: flex; align-items: center; justify-content: center;
+            cursor: pointer; margin-left: 12px; transition: 0.2s;
+        }
+        .btn-del:hover { background: #fee2e2; color: #ef4444; }
+
+        /* 交互组件 */
+        .fab { position: fixed; bottom: 30px; right: 30px; width: 58px; height: 58px; border-radius: 29px; background: var(--text-main); color: white; border: none; box-shadow: var(--shadow-float); font-size: 24px; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 90; transition: transform 0.2s; }
+        .fab:active { transform: scale(0.9); }
+
+        /* 模态框 */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.4); backdrop-filter: blur(6px); z-index: 100; opacity: 0; visibility: hidden; transition: 0.3s; display: flex; justify-content: center; align-items: flex-end; }
+        .modal-overlay.open { opacity: 1; visibility: visible; }
+        .modal-content { background: var(--surface); width: 100%; max-width: 500px; border-radius: 28px 28px 0 0; padding: 28px 24px; transform: translateY(100%); transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
+        .modal-overlay.open .modal-content { transform: translateY(0); }
+        @media (min-width: 600px) { .modal-overlay { align-items: center; } .modal-content { border-radius: 24px; transform: scale(0.9); opacity: 0; } .modal-overlay.open .modal-content { transform: scale(1); opacity: 1; } }
+
+        .inp-label { display: block; font-size: 11px; font-weight: 700; color: var(--text-sub); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .inp-field { width: 100%; padding: 14px; border: 2px solid #e2e8f0; border-radius: 12px; font-size: 16px; font-weight: 600; outline: none; transition: 0.2s; background: #f8fafc; }
+        .inp-field:focus { border-color: var(--primary); background: white; box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.1); }
+        .btn-save { width: 100%; padding: 16px; border: none; border-radius: 14px; background: var(--text-main); color: white; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div class="brand"><i class="fas fa-layer-group" style="color:var(--primary)"></i> 智控仪表盘</div>
+    <div class="actions">
+        <input type="file" id="import-file" style="display:none" accept=".csv" onchange="importCSV(this)">
+        <button class="btn-icon" onclick="document.getElementById('import-file').click()" title="导入数据"><i class="fas fa-file-import"></i></button>
+        <button class="btn-icon" onclick="exportCSV()" title="导出备份"><i class="fas fa-download"></i></button>
+    </div>
+</div>
+
+<div class="container">
+    <div class="segment-control">
+        <button class="segment-btn active" data-type="elec" onclick="switchTab('elec')"><i class="fas fa-bolt"></i> 电费</button>
+        <button class="segment-btn" data-type="cold" onclick="switchTab('cold')"><i class="fas fa-tint"></i> 冷水</button>
+        <button class="segment-btn" data-type="hot" onclick="switchTab('hot')"><i class="fas fa-fire"></i> 热水</button>
+    </div>
+
+    <div class="main-card">
+        <div class="card-header">
+            <div class="balance-info">
+                <div class="label" id="lbl-balance-title">当前剩余</div>
+                <div class="val" id="display-balance">--</div>
+                <div class="sub-val" id="display-balance-money">--</div>
+            </div>
+            <div class="chart-toggle">
+                <div class="toggle-item active" id="toggle-balance" onclick="switchChartView('balance')">剩余</div>
+                <div class="toggle-item" id="toggle-usage" onclick="switchChartView('usage')">用量</div>
+            </div>
+        </div>
+        <div class="chart-container"><canvas id="mainChart"></canvas></div>
+    </div>
+
+    <div class="list-title">
+        <span>最近记录</span>
+        <span class="list-count" id="list-count-badge">0条</span>
+    </div>
+    <div class="history-list" id="list-container"></div>
+</div>
+
+<button class="fab" onclick="openModal()"><i class="fas fa-plus"></i></button>
+
+<div class="modal-overlay" id="modal">
+    <div class="modal-content">
+        <div style="display:flex; justify-content:space-between; margin-bottom:24px">
+            <span style="font-size:20px; font-weight:800; color:var(--text-main)">录入数据</span>
+            <button onclick="closeModal()" style="border:none; background:none; font-size:20px; color:#999; padding:0"><i class="fas fa-times"></i></button>
+        </div>
+        <div style="margin-bottom:16px"><label class="inp-label">日期</label><input type="date" id="inp-date" class="inp-field"></div>
+        <div style="display:flex; gap:16px; margin-bottom:16px">
+            <div style="flex:1">
+                <label class="inp-label" id="lbl-read">表盘读数</label>
+                <input type="number" id="inp-read" class="inp-field" placeholder="0.00" step="0.01">
+            </div>
+            <div style="flex:1">
+                <label class="inp-label" id="lbl-bal">剩余余量</label>
+                <input type="number" id="inp-bal" class="inp-field" placeholder="0.00" step="0.01">
+            </div>
+        </div>
+        <button class="btn-save" onclick="saveData()">确认保存</button>
+    </div>
+</div>
+
+<script>
+    let db = JSON.parse(localStorage.getItem('v6_energy_db')) || { elec: [], cold: [], hot: [] };
+    let currentTab = 'elec';
+    let chartViewMode = 'balance';
+    let chartInstance = null;
+
+    const CONFIG = {
+        elec: { name: '电费', price: 1.2, unit: 'kWh', balUnit: '¥', color: '#4f46e5', grad: 'rgba(79, 70, 229, 0.2)' },
+        cold: { name: '冷水', price: 10,  unit: 'm³',  balUnit: 'm³', color: '#0ea5e9', grad: 'rgba(14, 165, 233, 0.2)' },
+        hot:  { name: '热水', price: 30,  unit: 'm³',  balUnit: 'm³', color: '#f97316', grad: 'rgba(249, 115, 22, 0.2)' }
+    };
+    const TYPE_MAP = { 'elec': '电费', 'cold': '冷水', 'hot': '热水', '电费': 'elec', '冷水': 'cold', '热水': 'hot' };
+
+    document.getElementById('inp-date').valueAsDate = new Date();
+    renderAll();
+
+    function switchTab(type) {
+        currentTab = type;
+        document.querySelectorAll('.segment-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.type === type));
+        renderAll();
+    }
+    
+    function switchChartView(mode) {
+        chartViewMode = mode;
+        document.getElementById('toggle-balance').classList.toggle('active', mode === 'balance');
+        document.getElementById('toggle-usage').classList.toggle('active', mode === 'usage');
+        updateChart(db[currentTab], CONFIG[currentTab]);
+    }
+
+    function openModal() { 
+        const conf = CONFIG[currentTab];
+        document.getElementById('lbl-read').innerText = `表盘读数 (${conf.unit})`;
+        document.getElementById('lbl-bal').innerText = `剩余余量 (${conf.balUnit})`;
+        document.getElementById('inp-bal').placeholder = conf.balUnit === '¥' ? '金额' : '方数';
+        document.getElementById('modal').classList.add('open'); 
+        setTimeout(()=>document.getElementById('inp-read').focus(),100); 
+    }
+    function closeModal() { document.getElementById('modal').classList.remove('open'); }
+    document.getElementById('modal').addEventListener('click', (e) => { if(e.target === document.getElementById('modal')) closeModal(); });
+
+    function saveData() {
+        const type = currentTab; 
+        const date = document.getElementById('inp-date').value;
+        const read = parseFloat(document.getElementById('inp-read').value);
+        const bal = parseFloat(document.getElementById('inp-bal').value);
+        if(!date || isNaN(read) || isNaN(bal)) return alert("请填写完整");
+
+        db[type].push({ date, read, bal });
+        db[type].sort((a,b) => new Date(a.date) - new Date(b.date));
+        localStorage.setItem('v6_energy_db', JSON.stringify(db));
+        closeModal(); renderAll();
+        document.getElementById('inp-read').value=''; document.getElementById('inp-bal').value='';
+    }
+
+    function deleteItem(idx) {
+        if(confirm('确认删除？')) {
+            const realIdx = db[currentTab].length - 1 - idx;
+            db[currentTab].splice(realIdx, 1);
+            localStorage.setItem('v6_energy_db', JSON.stringify(db));
+            renderAll();
+        }
+    }
+
+    function exportCSV() {
+        let csvContent = "\uFEFF类型,日期,表盘读数,剩余余量\n";
+        ['elec', 'cold', 'hot'].forEach(type => {
+            db[type].forEach(item => { csvContent += `${TYPE_MAP[type]},${item.date},${item.read},${item.bal}\n`; });
+        });
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `energy_data_${new Date().toISOString().slice(0,10)}.csv`;
+        link.click();
+    }
+
+    function importCSV(input) {
+        const file = input.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const lines = e.target.result.split(/\r\n|\n/);
+            const newDB = { elec: [], cold: [], hot: [] };
+            let count = 0;
+            for (let i = 1; i < lines.length; i++) {
+                const cols = lines[i].trim().split(',');
+                if (cols.length < 4) continue;
+                const type = TYPE_MAP[cols[0].trim()];
+                if (newDB[type]) {
+                    newDB[type].push({ date: cols[1].trim(), read: parseFloat(cols[2]), bal: parseFloat(cols[3]) });
+                    count++;
+                }
+            }
+            if (count > 0 && confirm(`解析到 ${count} 条记录，是否覆盖？`)) {
+                ['elec', 'cold', 'hot'].forEach(t => newDB[t].sort((a,b) => new Date(a.date) - new Date(b.date)));
+                db = newDB;
+                localStorage.setItem('v6_energy_db', JSON.stringify(db));
+                renderAll();
+                alert("导入成功");
+            }
+            input.value = '';
+        };
+        reader.readAsText(file);
+    }
+
+    function renderAll() {
+        const data = db[currentTab];
+        const conf = CONFIG[currentTab];
+        
+        // 更新顶部数字
+        const lastItem = data.length ? data[data.length-1] : null;
+        if (lastItem) {
+            document.getElementById('display-balance').innerText = `${conf.balUnit==='¥'?'¥':''}${lastItem.bal.toFixed(2)} ${conf.balUnit!=='¥'?conf.balUnit:''}`;
+            document.getElementById('display-balance').style.color = conf.color;
+            if (conf.balUnit === 'm³') {
+                const moneyVal = lastItem.bal * conf.price;
+                document.getElementById('display-balance-money').innerText = `≈ 价值 ¥${moneyVal.toFixed(1)}`;
+            } else {
+                document.getElementById('display-balance-money').innerText = '';
+            }
+        } else {
+            document.getElementById('display-balance').innerText = '--';
+            document.getElementById('display-balance-money').innerText = '';
+        }
+        
+        document.getElementById('list-count-badge').innerText = `${data.length}条`;
+
+        const listEl = document.getElementById('list-container');
+        listEl.innerHTML = '';
+        data.slice().reverse().forEach((item, idx) => {
+            const originalIdx = data.length - 1 - idx;
+            const prev = originalIdx > 0 ? data[originalIdx-1] : null;
+            
+            let diff = prev ? (item.read - prev.read).toFixed(2) : '-';
+            let diffCost = (diff !== '-' && parseFloat(diff) > 0) ? (parseFloat(diff) * conf.price).toFixed(1) : '0.0';
+            
+            // 充值逻辑
+            let isTopup = prev && (item.bal > prev.bal);
+            let topupAmt = 0;
+            let topupMoney = 0;
+            if (isTopup) {
+                const rawInc = item.bal - prev.bal;
+                topupAmt = Math.ceil(rawInc / 10) * 10;
+                if (conf.balUnit === 'm³') topupMoney = topupAmt * conf.price;
+            }
+
+            const div = document.createElement('div');
+            div.className = 'list-item';
+            div.innerHTML = `
+                <div class="item-main">
+                    <div class="item-date">
+                        ${item.date.slice(5)}
+                    </div>
+                    <div class="item-reading">
+                        读数 ${item.read}
+                    </div>
+                </div>
+                <div class="item-data">
+                    <div class="data-row-top">
+                        <div class="data-amount">
+                            ${conf.balUnit==='¥'?'¥':''}${item.bal}${conf.balUnit!=='¥'?conf.balUnit:''}
+                        </div>
+                        ${isTopup ? `
+                        <div class="tag-topup">
+                            <i class="fas fa-plus-circle" style="font-size:10px"></i>
+                            ${topupAmt}${conf.balUnit}
+                        </div>` : ''}
+                    </div>
+                    <div class="data-row-bottom" style="color:${conf.color}">
+                        ${diff>0?'+'+diff:diff} ${conf.unit}
+                        ${diff>0 ? `<span class="cost-tag">≈¥${diffCost}</span>` : ''}
+                    </div>
+                </div>
+                <button class="btn-del" onclick="deleteItem(${idx})"><i class="fas fa-trash-alt"></i></button>
+            `;
+            listEl.appendChild(div);
+        });
+
+        updateChart(data, conf);
+    }
+
+    function updateChart(data, conf) {
+        const ctx = document.getElementById('mainChart').getContext('2d');
+        const recent = data.slice(-30);
+        if (chartInstance) chartInstance.destroy();
+
+        const labels = recent.map(d => d.date.slice(5));
+        let datasetConfig = {};
+
+        if (chartViewMode === 'balance') {
+            let gradient = ctx.createLinearGradient(0, 0, 0, 300);
+            gradient.addColorStop(0, conf.grad); gradient.addColorStop(1, 'rgba(255,255,255,0)');
+            datasetConfig = {
+                type: 'line', data: recent.map(d => d.bal),
+                borderColor: conf.color, borderWidth: 3, backgroundColor: gradient, fill: true, tension: 0.4,
+                pointRadius: 4, pointBackgroundColor: '#fff', pointBorderColor: conf.color
+            };
+        } else {
+            const usageData = recent.map((item, idx) => {
+                if (idx === 0) return 0;
+                return (item.read - recent[idx-1].read).toFixed(2);
+            });
+            datasetConfig = { type: 'bar', data: usageData, backgroundColor: conf.color, borderRadius: 4, barPercentage: 0.6 };
+        }
+
+        chartInstance = new Chart(ctx, {
+            data: { labels: labels, datasets: [datasetConfig] },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { display: false } },
+                layout: { padding: { top: 10, bottom: 10, left: -5, right: 0 } }
+            }
+        });
+    }
+</script>
+</body>
+</html>
